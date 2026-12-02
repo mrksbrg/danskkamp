@@ -508,6 +508,58 @@ document.getElementById("reset").addEventListener("click", async () => {
   render();
 });
 
+// ---------- Paper protocols ----------
+// One box per match to fill in by hand at the court. Names are printed if they are entered in the app,
+// otherwise there is a blank line to write on.
+function protocolHTML(dayIndex) {
+  const day = state.days[dayIndex];
+  const nameOrLine = (tk, i) => esc(day.players[tk][i]?.name?.trim() || "") || "&nbsp;";
+  const counters = {};
+  return day.matches
+    .map((m) => {
+      counters[m.round] = (counters[m.round] || 0) + 1;
+      return `
+      <div class="protocol">
+        <div class="p-head">
+          <strong>Slaget om Bron</strong>
+          <span>${dayLabel(dayIndex)} · ${esc(roundLabel(m.round))} · Match ${counters[m.round]}</span>
+        </div>
+        <table>
+          <thead><tr><th class="p-who">Spelare</th>${SPORTS.map((sp) => `<th>${sp.name}</th>`).join("")}<th>Gummiarm</th><th>Summa</th></tr></thead>
+          <tbody>
+            ${TEAMS.map(
+              (t) => `<tr>
+                <td class="p-who"><span class="p-team">${t.name}</span>${m[t.key]
+                  .map((i) => `<span class="p-name">${nameOrLine(t.key, i)}</span>`)
+                  .join("")}</td>
+                ${SPORTS.map(() => "<td></td>").join("")}<td></td><td></td>
+              </tr>`
+            ).join("")}
+          </tbody>
+        </table>
+        <div class="p-foot">
+          <span>Vinnare: <i></i></span>
+          <span>Signatur ${TEAMS[0].name}: <i></i></span>
+          <span>Signatur ${TEAMS[1].name}: <i></i></span>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+document.getElementById("print").addEventListener("click", () => {
+  // On the Totalt tab, print both days; otherwise the day being shown.
+  const days = view >= state.days.length ? state.days.map((_, i) => i) : [view];
+  document.getElementById("protocols").innerHTML = days
+    .map((i) => `<section class="p-day">
+        <h1>Matchprotokoll · ${dayLabel(i)}</h1>
+        <p class="p-rules">Set till 15, vinst med två poäng. Står matchen lika efter fyra set avgör en gummiarm-poäng (en tennisboll).</p>
+        ${protocolHTML(i)}
+      </section>`)
+    .join("");
+  window.print();
+});
+
 // ---------- Random demo data ----------
 const DEMO_NAMES = {
   SWE: {
