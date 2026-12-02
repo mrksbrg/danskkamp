@@ -162,7 +162,6 @@ function summaryHTML(r, title) {
     ["Poäng", "points", "det riktiga resultatet"],
     ["Handikapp A", "A", "poäng + lagets sammanlagda ålder"],
     ["Handikapp B", "B", "poäng + spelarnas ålder i varje spelad match"],
-    ["Vunna matcher", "wins", "endast färdigspelade matcher"],
   ];
   const leadClass = (k, tk) => {
     const other = TEAMS.find((t) => t.key !== tk).key;
