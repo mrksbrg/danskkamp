@@ -157,7 +157,11 @@ function renderSource() {
   document.getElementById("source").textContent = text + when;
 }
 
-function summaryHTML(r, title) {
+// A day is decided when every match has all four sets in, plus the gummiarm point where needed.
+const dayDecided = (day) => day.matches.every((m) => matchComplete(m) && (!needsGummiarm(m) || m.gummiarm));
+const allDecided = () => state.days.every(dayDecided);
+
+function summaryHTML(r, title, decided = false) {
   const rows = [
     ["Poäng", "points", "det riktiga resultatet"],
     ["Handikapp A", "A", "poäng + lagets sammanlagda ålder"],
@@ -170,7 +174,7 @@ function summaryHTML(r, title) {
   return `
     <section class="card summary">
       <h2>${esc(title)}</h2>
-      ${verdictHTML(r)}
+      ${verdictHTML(r, decided)}
       <table>
         <thead><tr><th></th>${TEAMS.map((t) => `<th>${t.flag} ${t.name}</th>`).join("")}</tr></thead>
         <tbody>
@@ -193,13 +197,19 @@ function summaryHTML(r, title) {
 }
 
 // One line on who is ahead, in the spirit of the poster.
-function verdictHTML(r) {
+// "leder" while matches remain, "vann" once every result is in.
+function verdictHTML(r, decided) {
   const diff = r.SWE.points - r.DEN.points;
   if (r.SWE.points + r.DEN.points === 0) return `<p class="verdict">Striden har ännu inte börjat.</p>`;
-  if (diff === 0) return `<p class="verdict">Helt jämnt. Bron står och väger.</p>`;
+  if (diff === 0) {
+    return decided
+      ? `<p class="verdict">Oavgjort! Bron står kvar.</p>`
+      : `<p class="verdict">Helt jämnt. Bron står och väger.</p>`;
+  }
+  const verb = decided ? "vann" : "leder";
   return diff > 0
-    ? `<p class="verdict swe">🇸🇪 Godheten leder med ${diff} poäng</p>`
-    : `<p class="verdict den">🇩🇰 Ondskan leder med ${-diff} poäng</p>`;
+    ? `<p class="verdict swe">🇸🇪 Godheten ${verb} med ${diff} poäng</p>`
+    : `<p class="verdict den">🇩🇰 Ondskan ${verb} med ${-diff} poäng</p>`;
 }
 
 function rosterHTML(day, d) {
@@ -283,13 +293,13 @@ function render() {
   const app = document.getElementById("app");
   if (view >= state.days.length) {
     app.innerHTML =
-      `<div id="summary">${summaryHTML(totalScores(), "Totalt efter båda dagarna")}</div>` +
-      state.days.map((day, i) => summaryHTML(dayScores(day), dayLabel(i))).join("");
+      `<div id="summary">${summaryHTML(totalScores(), "Totalt efter båda dagarna", allDecided())}</div>` +
+      state.days.map((day, i) => summaryHTML(dayScores(day), dayLabel(i), dayDecided(day))).join("");
     return;
   }
   const day = state.days[view];
   app.innerHTML = `
-    <div id="summary">${summaryHTML(dayScores(day), `Ställning ${dayLabel(view).toLowerCase()}`)}</div>
+    <div id="summary">${summaryHTML(dayScores(day), `Ställning ${dayLabel(view).toLowerCase()}`, dayDecided(day))}</div>
     <div id="warnings" class="warnings" hidden></div>
     ${matchesHTML(day, view)}
     ${rosterHTML(day, view)}`;
@@ -300,7 +310,7 @@ function render() {
 function refreshSummary() {
   const el = document.getElementById("summary");
   const day = state.days[view];
-  if (el && day) el.innerHTML = summaryHTML(dayScores(day), `Ställning ${dayLabel(view).toLowerCase()}`);
+  if (el && day) el.innerHTML = summaryHTML(dayScores(day), `Ställning ${dayLabel(view).toLowerCase()}`, dayDecided(day));
 }
 
 function updateWinners(day) {
