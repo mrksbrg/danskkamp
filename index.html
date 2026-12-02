@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Racketlon: Sweden vs Denmark</title>
+  <link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+  <header>
+    <h1>🇸🇪 Sweden <span class="vs">vs</span> Denmark 🇩🇰</h1>
+    <p class="sub">Racketlon team match · singles, singles, doubles · sets to 15</p>
+  </header>
+
+  <div id="notice" hidden></div>
+  <nav id="tabs"></nav>
+  <main id="app"></main>
+
+  <footer>
+    <span id="source"></span>
+    <div class="actions">
+      <button id="export" type="button">Export results.json</button>
+      <label class="btn">Import JSON<input type="file" id="import" accept=".json,application/json" hidden></label>
+      <button id="random" type="button">Random demo data</button>
+      <button id="reset" type="button">Load published results</button>
+    </div>
+  </footer>
+
+  <script src="app.js?v=7"></script>
+</body>
+</html>
