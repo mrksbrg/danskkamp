@@ -181,8 +181,11 @@ function summaryHTML(r, title) {
             .join("")}
         </tbody>
       </table>
-      <p class="ages">Team age: ${TEAMS.map((t) => `${t.flag} ${r[t.key].teamAge}`).join(" · ")}
-        &nbsp;|&nbsp; Age added per match so far: ${TEAMS.map((t) => `${t.flag} ${r[t.key].matchAge}`).join(" · ")}</p>
+      <p class="ages">
+        Age bonus in Handicap A (sum of the players' ages): ${TEAMS.map((t) => `${t.flag} +${r[t.key].teamAge}`).join(" · ")}<br>
+        Age bonus in Handicap B (each player's age once per match started; about 3× A when all matches are played):
+        ${TEAMS.map((t) => `${t.flag} +${r[t.key].matchAge}`).join(" · ")}
+      </p>
     </section>`;
 }
 
