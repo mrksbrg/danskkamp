@@ -36,11 +36,25 @@ The **Overall** tab adds both days together.
 
 ## How results are stored
 
-* Everything you type is saved in your browser (`localStorage`) right away.
-* **Export results.json** downloads the current results.
-* To publish them for everyone: commit the file as `data/results.json`
-  (e.g. GitHub → *Add file → Upload files*). GitHub Pages redeploys in about a minute,
-  and visitors see the new results. Visitors who have local edits get a "newer published results" banner.
+* Results live in `results.json` on the **`results` branch** of this repo. Every save is a commit,
+  so the full history of every change is kept (and anything can be restored from there).
+* **Visitors** see the results read-only. The page refreshes by itself every 30 seconds
+  (usually up to date within a minute; at worst about five minutes if many visitors share one network).
+* **The scorekeeper** clicks **🔑 Domarläge** and pastes the *domarnyckel* once on their device.
+  From then on every change is saved to GitHub a few seconds after typing stops. A badge in the
+  corner shows the save status. Each change is also kept in the browser, so nothing is lost if the
+  network drops; it is uploaded when the connection is back.
+* **Paper protocols:** *Skriv ut protokoll* prints one box per match for the day shown
+  (both days from the *Totalt* tab). Keep them as the official backup.
+
+### Creating the domarnyckel
+
+A fine-grained GitHub personal access token that can only touch this repository:
+
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
+2. Expiration: shortly after the event. Repository access: **Only select repositories → danskkamp**.
+3. Permissions → Repository permissions → **Contents: Read and write**. Nothing else.
+4. Generate, copy, and paste it into *🔑 Domarläge* on the scorekeeping device. Keep it private: it can change the repo's files.
 
 ## Run locally
 

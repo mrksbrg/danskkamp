@@ -105,12 +105,44 @@ body {
 }
 .poster-link:hover { border-color: var(--gold); }
 
-#notice {
-  background: rgba(217, 180, 90, .12);
-  border-bottom: 1px solid var(--gold-lo);
-  padding: .6rem 1rem;
-  text-align: center;
+/* ---------- Visitor vs scorekeeper ---------- */
+body:not(.editor) .editor-only, body.editor .viewer-only { display: none !important; }
+.loading { text-align: center; color: var(--muted); padding: 2rem; }
+
+/* Visitors see the fields as plain text. */
+body:not(.editor) #app input:disabled,
+body:not(.editor) #app select:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+  opacity: 1;
+  appearance: none;
+  -webkit-appearance: none;
 }
+body:not(.editor) #app input:disabled::placeholder { color: transparent; }
+/* Singles have room for the whole name when nothing needs editing. */
+body:not(.editor) .match .who:not(:has(select + select)) select { width: auto; max-width: 13.5rem; }
+body:not(.editor) .match .ga button:disabled { cursor: default; }
+
+/* Save status, always in view. */
+.sync {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 5;
+  max-width: min(440px, calc(100vw - 24px));
+  padding: .4rem .8rem;
+  border-radius: 999px;
+  font-size: .8rem;
+  background: rgba(23, 18, 15, .95);
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .5);
+}
+.sync:empty { display: none; }
+.sync.saved { color: #9be3a8; border-color: #3c7a48; }
+.sync.pending, .sync.saving { color: var(--gold-hi); border-color: var(--gold-lo); }
+.sync.error, .sync.offline { color: #ffc9cf; border-color: var(--bad); background: var(--bad-bg); border-radius: 10px; }
 
 /* ---------- Tabs ---------- */
 nav {

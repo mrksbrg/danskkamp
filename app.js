@@ -12,8 +12,14 @@ const TEAMS = [
   { key: "DEN", name: "Danmark", short: "Den", flag: "🇩🇰" },
 ];
 const PLAYERS_PER_TEAM = 8;
-const STORAGE_KEY = "racketlon-swe-den-v2";
-const PUBLISHED_URL = "data/results.json";
+// Results live in results.json on the "results" branch of the GitHub repo. Visitors read it;
+// the scorekeeper, who has unlocked editing with a GitHub token (the "domarnyckel"), writes it.
+const GH = { owner: "mrksbrg", repo: "danskkamp", branch: "results", path: "results.json" };
+const API_FILE = `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`;
+const RAW_FILE = `https://raw.githubusercontent.com/${GH.owner}/${GH.repo}/${GH.branch}/${GH.path}`;
+const BACKUP_KEY = "slaget-om-bron-backup-v1"; // the scorekeeper's copy in the browser
+const TOKEN_KEY = "slaget-om-bron-key";
+const POLL_MS = 30000;
 // Round keys are stored in the data; these are the labels shown on the page.
 const ROUND_LABELS = { "Singles round 1": "Singel · omgång 1", "Singles round 2": "Singel · omgång 2", Doubles: "Dubbel" };
 const roundLabel = (round) => ROUND_LABELS[round] ?? round;
@@ -21,7 +27,8 @@ const dayLabel = (i) => `Dag ${i + 1}`;
 
 // ---------- State ----------
 let state = null;
-let source = "new"; // "local" | "published" | "new"
+let token = localStorage.getItem(TOKEN_KEY);
+const isEditor = () => !!token;
 let view = 0;       // index into days, or days.length for the overall tab
 
 const emptySets = () => SPORTS.map(() => ({ SWE: null, DEN: null }));
@@ -49,21 +56,119 @@ const defaultState = () => ({
   days: [makeDay("Dag 1"), makeDay("Dag 2")],
 });
 
-function save() {
-  state.updated = new Date().toISOString();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  source = "local";
-  renderSource();
-}
+// ---------- Storage on GitHub ----------
+let remoteSha = null;   // version of results.json we last read or wrote
+let dirty = false;      // changes not yet on GitHub
+let saving = false;
+let saveTimer = null;
+let sync = { state: "idle", at: null }; // idle | pending | saving | saved | error | offline
 
-async function fetchPublished() {
+const b64encode = (str) => {
+  let bin = "";
+  for (const b of new TextEncoder().encode(str)) bin += String.fromCharCode(b);
+  return btoa(bin);
+};
+const b64decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+const parseResults = (text) => {
   try {
-    const res = await fetch(PUBLISHED_URL, { cache: "no-store" });
-    if (!res.ok) return null;
-    return await res.json();
+    const d = JSON.parse(text);
+    return Array.isArray(d?.days) ? d : null;
   } catch {
     return null;
   }
+};
+const authHeaders = () => ({ Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" });
+
+class KeyError extends Error {}
+
+// Returns { data, sha }. data is null when there are no results yet. Throws when GitHub cannot be reached.
+async function loadRemote() {
+  if (isEditor()) {
+    const res = await fetch(`${API_FILE}?ref=${GH.branch}`, { cache: "no-store", headers: authHeaders() });
+    if (res.status === 401) throw new KeyError("Domarnyckeln godkändes inte av GitHub.");
+    if (res.status === 404) return { data: null, sha: null };
+    if (!res.ok) throw new Error(`GitHub svarade ${res.status}`);
+    const j = await res.json();
+    return { data: parseResults(b64decode(j.content)), sha: j.sha };
+  }
+  // Visitors: the API is up to date within seconds but allows 60 requests an hour per network;
+  // the raw file has no such limit but can be up to five minutes old.
+  try {
+    const res = await fetch(`${API_FILE}?ref=${GH.branch}`, { headers: { Accept: "application/vnd.github.raw+json" } });
+    if (res.ok) return { data: parseResults(await res.text()), sha: null };
+  } catch {
+    /* fall through to the raw file */
+  }
+  const res = await fetch(`${RAW_FILE}?t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`GitHub svarade ${res.status}`);
+  return { data: parseResults(await res.text()), sha: null };
+}
+
+// Every change is kept in the browser at once and sent to GitHub a few seconds after typing stops.
+function save() {
+  state.updated = new Date().toISOString();
+  if (!isEditor()) return;
+  localStorage.setItem(BACKUP_KEY, JSON.stringify(state));
+  dirty = true;
+  setSync("pending");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(pushRemote, 2500);
+}
+
+function putFile(body) {
+  return fetch(API_FILE, {
+    method: "PUT",
+    headers: authHeaders(),
+    body: JSON.stringify({
+      message: `Resultat ${new Date().toLocaleString("sv-SE")}`,
+      content: b64encode(body),
+      branch: GH.branch,
+      ...(remoteSha ? { sha: remoteSha } : {}),
+    }),
+  });
+}
+
+async function pushRemote() {
+  if (!isEditor() || !dirty) return;
+  if (saving) {
+    saveTimer = setTimeout(pushRemote, 1000);
+    return;
+  }
+  saving = true;
+  dirty = false;
+  setSync("saving");
+  const body = JSON.stringify(state, null, 1);
+  try {
+    let res = await putFile(body);
+    if (res.status === 409 || res.status === 422) {
+      // The file changed on GitHub since we read it (e.g. saved from another device). With one
+      // central scoring table this copy is the one to keep, so save on top of the latest version.
+      remoteSha = (await loadRemote()).sha;
+      res = await putFile(body);
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      throw new KeyError("Domarnyckeln får inte spara (den saknar skrivrätt eller har gått ut).");
+    }
+    if (!res.ok) throw new Error(`GitHub svarade ${res.status}`);
+    remoteSha = (await res.json()).content.sha;
+    setSync(dirty ? "pending" : "saved");
+  } catch (err) {
+    dirty = true;
+    setSync("error", err instanceof KeyError ? err.message : null);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(pushRemote, 15000);
+  } finally {
+    saving = false;
+  }
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (isEditor() && (dirty || saving)) e.preventDefault();
+});
+
+function setSync(s, message = null) {
+  sync = { state: s, at: s === "saved" || s === "fresh" ? new Date() : sync.at, message };
+  renderStatus();
 }
 
 // ---------- Scoring ----------
@@ -147,14 +252,29 @@ function renderTabs() {
     .join("");
 }
 
-function renderSource() {
-  const text = {
-    local: "Visar dina lokala ändringar (sparade i den här webbläsaren).",
-    published: "Visar publicerade resultat.",
-    new: "Inga resultat än. Låt striden börja!",
-  }[source];
-  const when = state.updated ? ` Senast ändrad: ${new Date(state.updated).toLocaleString("sv-SE")}.` : "";
-  document.getElementById("source").textContent = text + when;
+function renderStatus() {
+  const time = (d) => d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const el = document.getElementById("sync");
+  let text;
+  let cls = sync.state;
+  if (isEditor()) {
+    text = {
+      idle: "🔑 Domarläge",
+      pending: "🔑 Ändrat, sparar strax…",
+      saving: "🔑 Sparar…",
+      saved: `🔑 ✓ Sparat ${sync.at ? time(sync.at) : ""}`,
+      error: `⚠ Inte sparat online. ${sync.message ?? "Försöker igen om en stund."} Allt finns kvar i den här webbläsaren.`,
+      offline: "⚠ Når inte GitHub. Visar det som finns sparat i den här webbläsaren.",
+    }[sync.state] ?? "🔑 Domarläge";
+  } else {
+    cls = sync.state === "offline" ? "error" : "viewer";
+    text = sync.state === "offline"
+      ? "⚠ Kunde inte hämta resultaten. Försöker igen…"
+      : `Uppdateras automatiskt${sync.at ? ` · hämtat ${time(sync.at)}` : ""}`;
+  }
+  el.textContent = text;
+  el.className = `sync ${cls}`;
+  document.body.classList.toggle("editor", isEditor());
 }
 
 // A day is decided when every match has all four sets in, plus the gummiarm point where needed.
@@ -289,7 +409,7 @@ function matchesHTML(day, d) {
 
 function render() {
   renderTabs();
-  renderSource();
+  renderStatus();
   const app = document.getElementById("app");
   if (view >= state.days.length) {
     app.innerHTML =
@@ -305,6 +425,8 @@ function render() {
     ${rosterHTML(day, view)}`;
   updateWinners(day);
   applyChecks(day);
+  // Visitors can look but not touch.
+  if (!isEditor()) app.querySelectorAll("input, select, button[data-kind]").forEach((el) => (el.disabled = true));
 }
 
 function refreshSummary() {
@@ -402,7 +524,7 @@ function applyChecks(day) {
     el.classList.remove("invalid");
     el.removeAttribute("title");
   });
-  const issues = checkDay(day);
+  const issues = isEditor() ? checkDay(day) : new Map();
   for (const [sel, msg] of issues) {
     const el = app.querySelector(sel);
     if (el) {
@@ -498,14 +620,37 @@ document.getElementById("import").addEventListener("change", async (e) => {
   e.target.value = "";
 });
 
-document.getElementById("reset").addEventListener("click", async () => {
-  if (source === "local" && !confirm("Ersätta dina lokala ändringar med de publicerade resultaten?")) return;
-  const published = await fetchPublished();
-  localStorage.removeItem(STORAGE_KEY);
-  state = published ?? defaultState();
-  source = published ? "published" : "new";
-  hideNotice();
+document.getElementById("reset").addEventListener("click", () => {
+  if (!confirm("Radera ALLA namn och resultat för båda dagarna?\n\nDet går att få tillbaka dem från historiken på GitHub, men inte härifrån.")) return;
+  state = defaultState();
+  save();
   render();
+});
+
+document.getElementById("unlock").addEventListener("click", async () => {
+  const key = prompt("Klistra in domarnyckeln (en GitHub-nyckel för det här repot):");
+  if (!key?.trim()) return;
+  token = key.trim();
+  try {
+    await loadInitial();
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch (err) {
+    token = null;
+    alert(err instanceof KeyError ? `${err.message} Kontrollera nyckeln och försök igen.` : `Kunde inte nå GitHub: ${err.message}`);
+    await refreshForVisitor();
+  }
+  render();
+});
+
+document.getElementById("lock").addEventListener("click", () => {
+  if ((dirty || saving) && !confirm("Allt är inte sparat online än. Lämna domarläget ändå?")) return;
+  token = null;
+  localStorage.removeItem(TOKEN_KEY);
+  clearTimeout(saveTimer);
+  dirty = false;
+  setSync("idle");
+  render();
+  refreshForVisitor();
 });
 
 // ---------- Paper protocols ----------
@@ -600,42 +745,65 @@ function fillRandom() {
 }
 
 document.getElementById("random").addEventListener("click", () => {
-  if (!confirm("Ersätta ALLA namn, födelseår och resultat (båda dagarna) med slumpad demodata?")) return;
+  if (!confirm("Ersätta ALLA namn, födelseår och resultat (båda dagarna) med slumpad demodata?\n\nDet sparas online och syns för alla.")) return;
   fillRandom();
   save();
   render();
 });
 
-function hideNotice() {
-  document.getElementById("notice").hidden = true;
+// ---------- Startup and refresh ----------
+// For the scorekeeper: take what is on GitHub, unless this browser holds newer changes that never
+// made it there (e.g. typed while offline); those are kept and uploaded.
+async function loadInitial() {
+  const { data, sha } = await loadRemote();
+  remoteSha = sha;
+  const backup = isEditor() ? parseResults(localStorage.getItem(BACKUP_KEY) ?? "") : null;
+  if (backup && (!data || (backup.updated ?? "") > (data.updated ?? ""))) {
+    state = backup;
+    dirty = true;
+    setSync("pending");
+    saveTimer = setTimeout(pushRemote, 500);
+  } else {
+    state = data ?? defaultState();
+    setSync(isEditor() ? "idle" : "fresh");
+  }
 }
 
-// ---------- Startup ----------
+async function refreshForVisitor() {
+  if (isEditor()) return;
+  try {
+    const { data } = await loadRemote();
+    const changed = (data?.updated ?? null) !== (state?.updated ?? null);
+    if (changed) state = data ?? defaultState();
+    setSync("fresh");
+    if (changed) render();
+  } catch {
+    setSync("offline");
+  }
+}
+
 (async function init() {
-  const local = localStorage.getItem(STORAGE_KEY);
-  const published = await fetchPublished();
-  if (local) {
-    state = JSON.parse(local);
-    source = "local";
-    if (published?.updated && (!state.updated || published.updated > state.updated)) {
-      const n = document.getElementById("notice");
-      n.innerHTML = `Det finns nyare publicerade resultat (${new Date(published.updated).toLocaleString("sv-SE")}).
-        <button type="button" id="usePublished">Hämta dem</button>`;
-      n.hidden = false;
-      document.getElementById("usePublished").onclick = () => {
-        localStorage.removeItem(STORAGE_KEY);
-        state = published;
-        source = "published";
-        hideNotice();
-        render();
-      };
+  try {
+    await loadInitial();
+  } catch (err) {
+    if (err instanceof KeyError) {
+      token = null;
+      localStorage.removeItem(TOKEN_KEY);
+      alert(`${err.message} Du ser nu resultaten utan att kunna ändra.`);
+      try {
+        await loadInitial();
+      } catch {
+        state = defaultState();
+        setSync("offline");
+      }
+    } else {
+      state = (isEditor() && parseResults(localStorage.getItem(BACKUP_KEY) ?? "")) || defaultState();
+      setSync("offline");
     }
-  } else if (published) {
-    state = published;
-    source = "published";
-  } else {
-    state = defaultState();
-    source = "new";
   }
   render();
+  setInterval(refreshForVisitor, POLL_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshForVisitor();
+  });
 })();
