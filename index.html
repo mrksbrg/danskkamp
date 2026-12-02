@@ -1,15 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="sv">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Racketlon: Sweden vs Denmark</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <title>Slaget om Bron · Sverige vs Danmark i racketlon</title>
+  <meta name="description" content="Kampen mellan godhet och ondska. Landskamp i racketlon: Sverige mot Danmark. Resultat och ställning.">
+  <meta property="og:title" content="Slaget om Bron · Sverige vs Danmark">
+  <meta property="og:description" content="Kampen mellan godhet och ondska. Landskamp i racketlon.">
+  <meta property="og:image" content="https://mrksbrg.github.io/danskkamp/assets/poster.webp">
+  <meta name="theme-color" content="#0d0a09">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&display=swap">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
-  <header>
-    <h1>🇸🇪 Sweden <span class="vs">vs</span> Denmark 🇩🇰</h1>
-    <p class="sub">Racketlon team match · singles, singles, doubles · sets to 15</p>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="crowns" aria-hidden="true">♛ ♛ ♛</div>
+      <h1>Slaget om Bron</h1>
+      <p class="tagline">Kampen mellan godhet och ondska</p>
+      <div class="rule" aria-hidden="true"></div>
+      <p class="matchup"><span class="swe">🇸🇪 Sverige</span> <em>vs</em> <span class="den">Danmark 🇩🇰</span></p>
+      <p class="kind">Landskamp i racketlon</p>
+      <a class="poster-link" href="assets/poster.webp" target="_blank" rel="noopener">Se affischen</a>
+    </div>
   </header>
 
   <div id="notice" hidden></div>
@@ -19,13 +35,13 @@
   <footer>
     <span id="source"></span>
     <div class="actions">
-      <button id="export" type="button">Export results.json</button>
-      <label class="btn">Import JSON<input type="file" id="import" accept=".json,application/json" hidden></label>
-      <button id="random" type="button">Random demo data</button>
-      <button id="reset" type="button">Load published results</button>
+      <button id="export" type="button">Exportera results.json</button>
+      <label class="btn">Importera JSON<input type="file" id="import" accept=".json,application/json" hidden></label>
+      <button id="random" type="button">Slumpa demodata</button>
+      <button id="reset" type="button">Hämta publicerade resultat</button>
     </div>
   </footer>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

@@ -1,7 +1,12 @@
-# Racketlon: Sweden vs Denmark
+# Slaget om Bron: Sverige vs Danmark
+
+*Kampen mellan godhet och ondska.* Landskamp i racketlon.
+
+Live: https://mrksbrg.github.io/danskkamp/
 
 A small static web app for recording results of the Sweden–Denmark racketlon team match.
 No build step, no backend: plain HTML/CSS/JS, served by GitHub Pages.
+The look and wording come from the poster in `assets/poster.webp`; the page is in Swedish.
 
 ## Format
 

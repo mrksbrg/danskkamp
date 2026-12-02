@@ -2,18 +2,22 @@
 
 // ---------- Configuration ----------
 const SPORTS = [
-  { key: "TT", name: "Table tennis" },
+  { key: "BT", name: "Bordtennis" },
   { key: "BA", name: "Badminton" },
   { key: "SQ", name: "Squash" },
   { key: "TE", name: "Tennis" },
 ];
 const TEAMS = [
-  { key: "SWE", name: "Sweden", short: "Swe", flag: "🇸🇪" },
-  { key: "DEN", name: "Denmark", short: "Den", flag: "🇩🇰" },
+  { key: "SWE", name: "Sverige", short: "Swe", flag: "🇸🇪" },
+  { key: "DEN", name: "Danmark", short: "Den", flag: "🇩🇰" },
 ];
 const PLAYERS_PER_TEAM = 8;
 const STORAGE_KEY = "racketlon-swe-den-v2";
 const PUBLISHED_URL = "data/results.json";
+// Round keys are stored in the data; these are the labels shown on the page.
+const ROUND_LABELS = { "Singles round 1": "Singel · omgång 1", "Singles round 2": "Singel · omgång 2", Doubles: "Dubbel" };
+const roundLabel = (round) => ROUND_LABELS[round] ?? round;
+const dayLabel = (i) => `Dag ${i + 1}`;
 
 // ---------- State ----------
 let state = null;
@@ -38,11 +42,11 @@ function makeDay(name) {
 }
 
 const defaultState = () => ({
-  event: "Sweden vs Denmark",
+  event: "Slaget om Bron: Sverige vs Danmark",
   updated: null,
   // Ages are computed as ageYear minus year of birth.
   ageYear: new Date().getFullYear(),
-  days: [makeDay("Day 1"), makeDay("Day 2")],
+  days: [makeDay("Dag 1"), makeDay("Dag 2")],
 });
 
 function save() {
@@ -137,7 +141,7 @@ const playerLabel = (day, tk, i) => {
 };
 
 function renderTabs() {
-  const tabs = [...state.days.map((d) => d.name), "Overall"];
+  const tabs = [...state.days.map((_, i) => dayLabel(i)), "Totalt"];
   document.getElementById("tabs").innerHTML = tabs
     .map((name, i) => `<button type="button" data-tab="${i}" class="${i === view ? "active" : ""}">${esc(name)}</button>`)
     .join("");
@@ -145,20 +149,20 @@ function renderTabs() {
 
 function renderSource() {
   const text = {
-    local: "Showing your locally edited results (saved in this browser).",
-    published: "Showing published results.",
-    new: "No results yet. Start entering!",
+    local: "Visar dina lokala ändringar (sparade i den här webbläsaren).",
+    published: "Visar publicerade resultat.",
+    new: "Inga resultat än. Låt striden börja!",
   }[source];
-  const when = state.updated ? ` Last change: ${new Date(state.updated).toLocaleString()}.` : "";
+  const when = state.updated ? ` Senast ändrad: ${new Date(state.updated).toLocaleString("sv-SE")}.` : "";
   document.getElementById("source").textContent = text + when;
 }
 
 function summaryHTML(r, title) {
   const rows = [
-    ["Points", "points", "the real result"],
-    ["Handicap A", "A", "points + combined age of the team"],
-    ["Handicap B", "B", "points + players' ages in each match played"],
-    ["Matches won", "wins", "completed matches only"],
+    ["Poäng", "points", "det riktiga resultatet"],
+    ["Handikapp A", "A", "poäng + lagets sammanlagda ålder"],
+    ["Handikapp B", "B", "poäng + spelarnas ålder i varje spelad match"],
+    ["Vunna matcher", "wins", "endast färdigspelade matcher"],
   ];
   const leadClass = (k, tk) => {
     const other = TEAMS.find((t) => t.key !== tk).key;
@@ -167,6 +171,7 @@ function summaryHTML(r, title) {
   return `
     <section class="card summary">
       <h2>${esc(title)}</h2>
+      ${verdictHTML(r)}
       <table>
         <thead><tr><th></th>${TEAMS.map((t) => `<th>${t.flag} ${t.name}</th>`).join("")}</tr></thead>
         <tbody>
@@ -182,17 +187,26 @@ function summaryHTML(r, title) {
         </tbody>
       </table>
       <p class="ages">
-        Age bonus in Handicap A (sum of the players' ages): ${TEAMS.map((t) => `${t.flag} +${r[t.key].teamAge}`).join(" · ")}<br>
-        Age bonus in Handicap B (each player's age once per match started; about 3× A when all matches are played):
-        ${TEAMS.map((t) => `${t.flag} +${r[t.key].matchAge}`).join(" · ")}
+        Åldersbonus i handikapp A (spelarnas sammanlagda ålder): ${TEAMS.map((t) => `${t.flag} +${r[t.key].teamAge}`).join(" · ")}<br>
+        Åldersbonus i handikapp B (varje spelares ålder, en gång per påbörjad match): ${TEAMS.map((t) => `${t.flag} +${r[t.key].matchAge}`).join(" · ")}
       </p>
     </section>`;
+}
+
+// One line on who is ahead, in the spirit of the poster.
+function verdictHTML(r) {
+  const diff = r.SWE.points - r.DEN.points;
+  if (r.SWE.points + r.DEN.points === 0) return `<p class="verdict">Striden har ännu inte börjat.</p>`;
+  if (diff === 0) return `<p class="verdict">Helt jämnt. Bron står och väger.</p>`;
+  return diff > 0
+    ? `<p class="verdict swe">🇸🇪 Godheten leder med ${diff} poäng</p>`
+    : `<p class="verdict den">🇩🇰 Ondskan leder med ${-diff} poäng</p>`;
 }
 
 function rosterHTML(day, d) {
   return `
     <section class="card">
-      <h2>Players</h2>
+      <h2>Spelare</h2>
       <div class="rosters">
         ${TEAMS.map(
           (t) => `
@@ -203,8 +217,8 @@ function rosterHTML(day, d) {
                 (p, i) => `
               <div class="prow">
                 <span class="num">${i + 1}</span>
-                <input type="text" placeholder="Name" value="${esc(p.name)}" data-kind="player" data-field="name" data-day="${d}" data-team="${t.key}" data-i="${i}">
-                <input type="text" inputmode="numeric" maxlength="4" placeholder="Born" title="Year of birth" value="${p.born ?? ""}" data-kind="player" data-field="born" data-day="${d}" data-team="${t.key}" data-i="${i}">
+                <input type="text" placeholder="Namn" value="${esc(p.name)}" data-kind="player" data-field="name" data-day="${d}" data-team="${t.key}" data-i="${i}">
+                <input type="text" inputmode="numeric" maxlength="4" placeholder="Född" title="Födelseår" value="${p.born ?? ""}" data-kind="player" data-field="born" data-day="${d}" data-team="${t.key}" data-i="${i}">
               </div>`
               )
               .join("")}
@@ -228,7 +242,7 @@ function matchHTML(day, d, m, mi, n) {
     <div class="match" data-match="${mi}">
       <table>
         <thead>
-          <tr><th class="mnum">#${n}</th>${SPORTS.map((s) => `<th title="${s.name}">${s.key}</th>`).join("")}<th class="ga" title="Gummiarm: one tiebreak point if the match is level after four sets">GA</th><th>Σ</th></tr>
+          <tr><th class="mnum">#${n}</th>${SPORTS.map((s) => `<th title="${s.name}">${s.key}</th>`).join("")}<th class="ga" title="Gummiarm: en avgörande poäng om matchen står lika efter fyra set">GA</th><th>Σ</th></tr>
         </thead>
         <tbody>
           ${TEAMS.map(
@@ -242,7 +256,7 @@ function matchHTML(day, d, m, mi, n) {
                 )
                 .join("")}
               <td class="ga"><button type="button" data-kind="ga" data-day="${d}" data-m="${mi}" data-team="${t.key}"
-                title="Gummiarm point won by ${t.name}" class="${m.gummiarm === t.key ? "on" : ""}">+1</button></td>
+                title="Gummiarm-poängen vanns av ${t.name}" class="${m.gummiarm === t.key ? "on" : ""}">+1</button></td>
               <td class="tot" data-tot="${t.key}">${p[t.key]}</td>
             </tr>`
           ).join("")}
@@ -259,7 +273,7 @@ function matchesHTML(day, d) {
       const items = day.matches
         .map((m, mi) => (m.round === round ? matchHTML(day, d, m, mi, ++n) : ""))
         .join("");
-      return `<section class="card"><h2>${esc(round)}</h2><div class="matches">${items}</div></section>`;
+      return `<section class="card"><h2>${esc(roundLabel(round))}</h2><div class="matches">${items}</div></section>`;
     })
     .join("");
 }
@@ -270,13 +284,13 @@ function render() {
   const app = document.getElementById("app");
   if (view >= state.days.length) {
     app.innerHTML =
-      `<div id="summary">${summaryHTML(totalScores(), "Overall: both days")}</div>` +
-      state.days.map((day) => summaryHTML(dayScores(day), day.name)).join("");
+      `<div id="summary">${summaryHTML(totalScores(), "Totalt efter båda dagarna")}</div>` +
+      state.days.map((day, i) => summaryHTML(dayScores(day), dayLabel(i))).join("");
     return;
   }
   const day = state.days[view];
   app.innerHTML = `
-    <div id="summary">${summaryHTML(dayScores(day), `${day.name} standings`)}</div>
+    <div id="summary">${summaryHTML(dayScores(day), `Ställning ${dayLabel(view).toLowerCase()}`)}</div>
     <div id="warnings" class="warnings" hidden></div>
     ${matchesHTML(day, view)}
     ${rosterHTML(day, view)}`;
@@ -287,7 +301,7 @@ function render() {
 function refreshSummary() {
   const el = document.getElementById("summary");
   const day = state.days[view];
-  if (el && day) el.innerHTML = summaryHTML(dayScores(day), `${day.name} standings`);
+  if (el && day) el.innerHTML = summaryHTML(dayScores(day), `Ställning ${dayLabel(view).toLowerCase()}`);
 }
 
 function updateWinners(day) {
@@ -322,21 +336,21 @@ function checkDay(day) {
       for (const t of TEAMS) {
         const sel = scoreSel(mi, si, t.key);
         if (filled(set)) {
-          if (!validSet(set.SWE, set.DEN)) flag(sel, "Not a valid set score (to 15, win by two)");
-          else if (Math.max(set.SWE, set.DEN) > 30) flag(sel, "Unusually long set; typo?");
+          if (!validSet(set.SWE, set.DEN)) flag(sel, "Ogiltigt setresultat (till 15, vinst med två)");
+          else if (Math.max(set.SWE, set.DEN) > 30) flag(sel, "Ovanligt långt set. Felskrivning?");
         } else if (laterFilled && set[t.key] == null) {
-          flag(sel, "Score missing while a later set is filled in");
+          flag(sel, "Poäng saknas fast ett senare set är ifyllt");
         }
       }
     });
     // Gummiarm
     const gaSel = (tk) => `button[data-kind="ga"][data-m="${mi}"][data-team="${tk}"]`;
-    if (needsGummiarm(m) && !m.gummiarm) for (const t of TEAMS) flag(gaSel(t.key), "Level after four sets: who won the gummiarm point?");
-    if (m.gummiarm && !needsGummiarm(m)) flag(gaSel(m.gummiarm), "Gummiarm point entered, but the match is not level after four sets");
+    if (needsGummiarm(m) && !m.gummiarm) for (const t of TEAMS) flag(gaSel(t.key), "Lika efter fyra set: vem vann gummiarm-poängen?");
+    if (m.gummiarm && !needsGummiarm(m)) flag(gaSel(m.gummiarm), "Gummiarm-poäng ifylld, men matchen står inte lika efter fyra set");
     // Same player twice in one match (doubles)
     for (const t of TEAMS) {
       m[t.key].forEach((pi, slot) => {
-        if (m[t.key].indexOf(pi) !== slot || m[t.key].lastIndexOf(pi) !== slot) flag(pickSel(mi, t.key, slot), "Same player twice in this match");
+        if (m[t.key].indexOf(pi) !== slot || m[t.key].lastIndexOf(pi) !== slot) flag(pickSel(mi, t.key, slot), "Samma spelare två gånger i matchen");
       });
     }
   });
@@ -355,7 +369,7 @@ function checkDay(day) {
       for (const [pi, uses] of seen) {
         const mats = new Set(uses.map(([mi]) => mi));
         if (mats.size > 1) {
-          for (const [mi, slot] of uses) flag(pickSel(mi, t.key, slot), `${playerLabel(day, t.key, pi)} plays more than once in ${round}`);
+          for (const [mi, slot] of uses) flag(pickSel(mi, t.key, slot), `${playerLabel(day, t.key, pi)} spelar mer än en gång i ${roundLabel(round).toLowerCase()}`);
         }
       }
     }
@@ -366,8 +380,8 @@ function checkDay(day) {
   for (const t of TEAMS) {
     const names = day.players[t.key].map((p) => (p.name || "").trim().toLowerCase());
     day.players[t.key].forEach((p, i) => {
-      if (names[i] && names.indexOf(names[i]) !== names.lastIndexOf(names[i])) flag(playerSel(t.key, i, "name"), "Same name entered twice");
-      if (p.born != null && (p.born < year - 90 || p.born > year - 8)) flag(playerSel(t.key, i, "born"), `Birth year should be ${year - 90}–${year - 8}`);
+      if (names[i] && names.indexOf(names[i]) !== names.lastIndexOf(names[i])) flag(playerSel(t.key, i, "name"), "Samma namn två gånger");
+      if (p.born != null && (p.born < year - 90 || p.born > year - 8)) flag(playerSel(t.key, i, "born"), `Födelseåret bör vara ${year - 90}–${year - 8}`);
     });
   }
   return issues;
@@ -391,7 +405,9 @@ function applyChecks(day) {
   if (box) {
     const n = issues.size;
     box.hidden = n === 0;
-    box.textContent = `⚠ ${n} field${n === 1 ? "" : "s"} marked in red look wrong. Hover over one to see why.`;
+    box.textContent = n === 1
+      ? "⚠ Ett rödmarkerat fält ser fel ut. Håll muspekaren över det för att se varför."
+      : `⚠ ${n} rödmarkerade fält ser fel ut. Håll muspekaren över ett fält för att se varför.`;
   }
 }
 
@@ -463,18 +479,18 @@ document.getElementById("import").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!Array.isArray(data.days)) throw new Error("missing days");
+    if (!Array.isArray(data.days)) throw new Error("dagar saknas");
     state = data;
     save();
     render();
   } catch (err) {
-    alert("Could not read that file: " + err.message);
+    alert("Kunde inte läsa filen: " + err.message);
   }
   e.target.value = "";
 });
 
 document.getElementById("reset").addEventListener("click", async () => {
-  if (source === "local" && !confirm("Replace your local edits with the published results?")) return;
+  if (source === "local" && !confirm("Ersätta dina lokala ändringar med de publicerade resultaten?")) return;
   const published = await fetchPublished();
   localStorage.removeItem(STORAGE_KEY);
   state = published ?? defaultState();
@@ -523,7 +539,7 @@ function fillRandom() {
 }
 
 document.getElementById("random").addEventListener("click", () => {
-  if (!confirm("Replace ALL names, birth years and scores (both days) with random demo data?")) return;
+  if (!confirm("Ersätta ALLA namn, födelseår och resultat (båda dagarna) med slumpad demodata?")) return;
   fillRandom();
   save();
   render();
@@ -542,8 +558,8 @@ function hideNotice() {
     source = "local";
     if (published?.updated && (!state.updated || published.updated > state.updated)) {
       const n = document.getElementById("notice");
-      n.innerHTML = `Newer published results exist (${new Date(published.updated).toLocaleString()}).
-        <button type="button" id="usePublished">Load them</button>`;
+      n.innerHTML = `Det finns nyare publicerade resultat (${new Date(published.updated).toLocaleString("sv-SE")}).
+        <button type="button" id="usePublished">Hämta dem</button>`;
       n.hidden = false;
       document.getElementById("usePublished").onclick = () => {
         localStorage.removeItem(STORAGE_KEY);
