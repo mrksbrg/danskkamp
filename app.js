@@ -12,9 +12,11 @@ const TEAMS = [
   { key: "DEN", name: "Danmark", short: "Den", flag: "🇩🇰" },
 ];
 const PLAYERS_PER_TEAM = 8;
-// Results live in results.json on the "results" branch of the GitHub repo. Visitors read it;
-// the scorekeeper, who has unlocked editing with a GitHub token (the "domarnyckel"), writes it.
-const GH = { owner: "mrksbrg", repo: "danskkamp", branch: "results", path: "results.json" };
+// Results live in results.json in a separate GitHub repo, so the key that writes them cannot touch
+// this site. Visitors read the file; the scorekeeper writes it after unlocking domarläge with the
+// password, which decrypts a GitHub token kept in key.enc.json (made with tools/encrypt-key.mjs).
+const GH = { owner: "mrksbrg", repo: "danskkamp-results", branch: "main", path: "results.json" };
+const ENCRYPTED_KEY_URL = "key.enc.json";
 const API_FILE = `https://api.github.com/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`;
 const RAW_FILE = `https://raw.githubusercontent.com/${GH.owner}/${GH.repo}/${GH.branch}/${GH.path}`;
 const BACKUP_KEY = "slaget-om-bron-backup-v1"; // the scorekeeper's copy in the browser
@@ -85,7 +87,7 @@ class KeyError extends Error {}
 async function loadRemote() {
   if (isEditor()) {
     const res = await fetch(`${API_FILE}?ref=${GH.branch}`, { cache: "no-store", headers: authHeaders() });
-    if (res.status === 401) throw new KeyError("Domarnyckeln godkändes inte av GitHub.");
+    if (res.status === 401) throw new KeyError("GitHub godkände inte nyckeln bakom lösenordet (den kan ha gått ut).");
     if (res.status === 404) return { data: null, sha: null };
     if (!res.ok) throw new Error(`GitHub svarade ${res.status}`);
     const j = await res.json();
@@ -147,7 +149,7 @@ async function pushRemote() {
       res = await putFile(body);
     }
     if (res.status === 401 || res.status === 403 || res.status === 404) {
-      throw new KeyError("Domarnyckeln får inte spara (den saknar skrivrätt eller har gått ut).");
+      throw new KeyError("Nyckeln bakom lösenordet får inte spara (den saknar skrivrätt eller har gått ut).");
     }
     if (!res.ok) throw new Error(`GitHub svarade ${res.status}`);
     remoteSha = (await res.json()).content.sha;
@@ -627,17 +629,45 @@ document.getElementById("reset").addEventListener("click", () => {
   render();
 });
 
-document.getElementById("unlock").addEventListener("click", async () => {
-  const key = prompt("Klistra in domarnyckeln (en GitHub-nyckel för det här repot):");
-  if (!key?.trim()) return;
-  token = key.trim();
+// The password decrypts the GitHub token (PBKDF2 + AES-GCM, same scheme as tools/encrypt-key.mjs).
+async function unlockWithPassword(password) {
+  const res = await fetch(`${ENCRYPTED_KEY_URL}?t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Domarläget är inte inställt än (key.enc.json saknas).");
+  const k = await res.json();
+  const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: bytes(k.salt), iterations: k.iterations, hash: "SHA-256" },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
   try {
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(k.iv) }, key, bytes(k.ciphertext)));
+  } catch {
+    throw new KeyError("Fel lösenord.");
+  }
+}
+
+document.getElementById("unlock").addEventListener("click", async () => {
+  const password = prompt("Lösenord för domarläge:");
+  if (!password?.trim()) return;
+  const btn = document.getElementById("unlock");
+  btn.disabled = true;
+  btn.textContent = "Låser upp…";
+  try {
+    // Ignore capitals: phone keyboards like to capitalise the first letter.
+    token = await unlockWithPassword(password.trim().toLowerCase());
     await loadInitial();
     localStorage.setItem(TOKEN_KEY, token);
   } catch (err) {
     token = null;
-    alert(err instanceof KeyError ? `${err.message} Kontrollera nyckeln och försök igen.` : `Kunde inte nå GitHub: ${err.message}`);
+    alert(err instanceof KeyError ? `${err.message} Försök igen.` : `Det gick inte att låsa upp: ${err.message}`);
     await refreshForVisitor();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🔑 Domarläge";
   }
   render();
 });

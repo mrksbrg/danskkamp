@@ -36,25 +36,29 @@ The **Overall** tab adds both days together.
 
 ## How results are stored
 
-* Results live in `results.json` on the **`results` branch** of this repo. Every save is a commit,
-  so the full history of every change is kept (and anything can be restored from there).
+* Results live in `results.json` in the separate repo **[danskkamp-results](https://github.com/mrksbrg/danskkamp-results)**.
+  Every save is a commit, so the full history of every change is kept (and anything can be restored from there).
 * **Visitors** see the results read-only. The page refreshes by itself every 30 seconds
   (usually up to date within a minute; at worst about five minutes if many visitors share one network).
-* **The scorekeeper** clicks **🔑 Domarläge** and pastes the *domarnyckel* once on their device.
-  From then on every change is saved to GitHub a few seconds after typing stops. A badge in the
-  corner shows the save status. Each change is also kept in the browser, so nothing is lost if the
-  network drops; it is uploaded when the connection is back.
+* **The scorekeeper** taps **🔑 Domarläge** on their phone and types the password (`rackets`; capitals
+  don't matter). From then on every change is saved to GitHub a few seconds after typing stops.
+  A badge in the corner shows the save status. Each change is also kept in the browser, so nothing is
+  lost if the network drops; it is uploaded when the connection is back.
 * **Paper protocols:** *Skriv ut protokoll* prints one box per match for the day shown
   (both days from the *Totalt* tab). Keep them as the official backup.
 
-### Creating the domarnyckel
+### Setting up the password (once, on a computer)
 
-A fine-grained GitHub personal access token that can only touch this repository:
+The app saves with a GitHub token that is stored in this repo *encrypted with the password*
+(`key.enc.json`). The token can only write to `danskkamp-results`, never to this site, because the
+password is short and could be guessed by a determined person; the worst case is messed-up results,
+which can be restored from that repo's history.
 
 1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
-2. Expiration: shortly after the event. Repository access: **Only select repositories → danskkamp**.
+2. Expiration: shortly after the event. Repository access: **Only select repositories → danskkamp-results**.
 3. Permissions → Repository permissions → **Contents: Read and write**. Nothing else.
-4. Generate, copy, and paste it into *🔑 Domarläge* on the scorekeeping device. Keep it private: it can change the repo's files.
+4. Copy the token, then in this folder run `pbpaste | node tools/encrypt-key.mjs` (or add another password as an argument).
+5. Commit and push `key.enc.json`.
 
 ## Run locally
 
